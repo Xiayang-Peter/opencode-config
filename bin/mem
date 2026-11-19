@@ -493,8 +493,10 @@ def _sync_run(force: bool = False, check: bool = False) -> tuple[int, list[Path]
     """Render everything. Refuses a write that would break the T0 cap."""
     built = build_all()
     block = built["block"]
-    lines = len(block.splitlines())
-    chars = len(block)
+    # measure what is actually injected: the inner block, without the markers
+    inner = "\n".join(block.strip("\n").splitlines()[1:-1]).strip("\n")
+    lines = len(inner.splitlines())
+    chars = len(inner)
     over = lines > CAP_LINES or chars > CAP_CHARS
     if over and not check and not force:
         return 3, [], [
@@ -547,6 +549,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
         return code
     for line in messages:
         print(f"mem: {line}")
+    if code != 0:
+        return code
     for path in changed:
         print(f"  wrote {path}")
     if not changed:
