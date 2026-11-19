@@ -1,9 +1,6 @@
 {
   "machine": {
-    "globs": [
-      "desktop",
-      "bazzite"
-    ]
+    "globs": []
   },
   "memory-gui": {
     "globs": [
