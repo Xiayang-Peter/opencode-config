@@ -1,0 +1,2 @@
+- 2026-11-19 | machine | t1 | This machine is peter@bazzite; /home/peter is a symlink to /var/home/peter, so record realpath when storing file paths. | [[memory/machine]] | ses_e0ef67046ffeoO6qgfXymF6eeK | peter@bazzite
+- 2026-11-19 | opencode | t1 | OMO scans user rules in ~/.omo/rules, ~/.opencode/rules and ~/.claude/rules; ~/.sisyphus/rules is deprecated. | [[memory/opencode]] | ses_e0ef67046ffeoO6qgfXymF6eeK | peter@bazzite

@@ -1,0 +1,10 @@
+# Whitelist: this repo may only ever contain the memory system.
+*
+!.gitignore
+!AGENTS.md
+!bin/
+!bin/mem
+!memory/
+!memory/**
+!journal/
+!journal/**

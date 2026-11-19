@@ -1,0 +1,15 @@
+{
+  "machine": {
+    "globs": []
+  },
+  "opencode": {
+    "globs": []
+  },
+  "study": {
+    "globs": [
+      "**/Vaults/**",
+      "**/7*_vault/**",
+      "**/COMPSCI*"
+    ]
+  }
+}
