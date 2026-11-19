@@ -5,7 +5,7 @@ host: peter@bazzite
 session: ses_e0ef67046ffeoO6qgfXymF6eeK
 created: 2026-11-19
 updated: 2026-11-19
-facts: 2
+facts: 3
 journal: "[[journal/2026-11]]"
 generated: 2026-11-19
 ---
@@ -19,6 +19,7 @@ LibreOffice is a flatpak; deck conversion goes through the pptx-to-pdf skill.
 ## Facts
 
 - 2026-11-19 — This machine is peter@bazzite; /home/peter is a symlink to /var/home/peter, so record realpath when storing file paths. `t0`
+- 2026-11-19 — Test Line `t1`
 - 2026-11-19 — LibreOffice is installed as a flatpak; convert decks to PDF with the pptx-to-pdf skill (headless soffice). `t1`
 
 <!-- /mem:facts -->
