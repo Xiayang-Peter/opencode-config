@@ -1,6 +1,9 @@
 {
   "machine": {
-    "globs": []
+    "globs": [
+      "desktop",
+      "bazzite"
+    ]
   },
   "opencode": {
     "globs": []

@@ -7,6 +7,7 @@ created: 2026-11-19
 updated: 2026-11-19
 facts: 3
 journal: "[[journal/2026-11]]"
+globs: ["desktop", "bazzite"]
 generated: 2026-11-19
 ---
 
