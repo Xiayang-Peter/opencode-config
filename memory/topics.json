@@ -5,6 +5,11 @@
       "bazzite"
     ]
   },
+  "memory-gui": {
+    "globs": [
+      "**/memory-gui/**"
+    ]
+  },
   "opencode": {
     "globs": []
   },

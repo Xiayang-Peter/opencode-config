@@ -6,6 +6,7 @@
 
 Topic index (read a file only when its line is relevant):
 - `machine` — [[memory/machine]] — Host peter@bazzite (Fedora Bazzite). Home is /var/home/peter; /home/peter symlinks to it, so store realpath.
+- `memory-gui` — [[memory/memory-gui]] — Desktop GTK4 plus WebKit GUI over this memory store, switchable between English and Chinese.
 - `opencode` — [[memory/opencode]] — Journal-first store: facts go in journal/YYYY-MM.md, bin/mem sync renders everything else.
 - `study` — [[memory/study]] — University vaults at /var/home/peter/Documents/Vaults: 701, 705, 742, 760.
 
