@@ -5,6 +5,8 @@
 ## Memory
 
 Topic index (read a file only when its line is relevant):
+- `browser` — [[memory/browser]] — jQuery-UI drag-and-drop components (e.g. LifeKeepers eLearning dragndropwithimage) will NOT commit a drop fro…
+- `games` — [[memory/games]] — /var/home/peter/Desktop/New Games is Peter's folder for storing H-games: games are extracted into their own f…
 - `machine` — [[memory/machine]] — Host peter@bazzite (Fedora Bazzite). Home is /var/home/peter; /home/peter symlinks to it, so store realpath.
 - `memory-gui` — [[memory/memory-gui]] — Desktop GTK4 plus WebKit GUI over this memory store, switchable between English and Chinese.
 - `opencode` — [[memory/opencode]] — Journal-first store: facts go in journal/YYYY-MM.md, bin/mem sync renders everything else.

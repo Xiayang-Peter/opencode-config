@@ -1,4 +1,10 @@
 {
+  "browser": {
+    "globs": []
+  },
+  "games": {
+    "globs": []
+  },
   "machine": {
     "globs": []
   },

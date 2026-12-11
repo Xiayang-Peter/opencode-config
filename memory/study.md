@@ -10,7 +10,7 @@ journal: "[[journal/2026-11]]"
 deep:
   - "[[memory/deep/study/760]]"
 globs: ["**/Vaults/**", "**/7*_vault/**", "**/COMPSCI*"]
-generated: 2026-11-19
+generated: 2026-12-06
 ---
 
 ## Summary

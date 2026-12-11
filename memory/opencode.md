@@ -4,10 +4,10 @@ path: /var/home/peter/.config/opencode/memory/opencode.md
 host: peter@bazzite
 session: ses_e0ef67046ffeoO6qgfXymF6eeK
 created: 2026-11-19
-updated: 2026-11-19
-facts: 7
+updated: 2026-11-20
+facts: 9
 journal: "[[journal/2026-11]]"
-generated: 2026-11-19
+generated: 2026-12-06
 ---
 
 ## Summary
@@ -20,6 +20,8 @@ OMO user rules: ~/.omo/rules preferred, ~/.claude/rules also scanned.
 <!-- mem:facts -->
 ## Facts
 
+- 2026-11-20 — ds asr turned a 31m48s 403MiB mp4 into a 10931-char timestamped transcript in 1m43s over 17 chunks, so transcribing long media through DeepSeek ASR is cheap and practical; it misreads proper nouns as homophones (玛米亚 became 妈咪, Links became 令使). `t1`
+- 2026-11-20 — DeepSeek application APIs are wrapped by /var/home/peter/.config/opencode/bin/ds with subcommands models, search, fetch, ocr, asr, tts, documented by the deepseek-api skill; it reads the key from ~/.local/share/opencode/auth.json, is not on PATH, and ds asr auto-chunks media into 115-second pieces before calling /v1/tools/asr. `t1`
 - 2026-11-19 — opencode 1.19.5 injects ~/.config/opencode/AGENTS.md into every agent request including OMO subagents; OMO's chat.system.transform only appends to the system array. `t1`
 - 2026-11-19 — mem facts must be a single line and must not contain the pipe character, because the journal line format is date-pipe-topic-pipe-tier-pipe-fact-pipe-link-pipe-session-pipe-host. `t1`
 - 2026-11-19 — git restore inside ~/.config/opencode discards uncommitted memory work from every concurrent session because the store is one shared repo; commit before restoring. `t1`
