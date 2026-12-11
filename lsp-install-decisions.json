@@ -1,0 +1,10 @@
+{
+  "typescript": {
+    "decision": "declined",
+    "decidedAt": "2026-10-10T04:17:42.211Z"
+  },
+  "basedpyright": {
+    "decision": "declined",
+    "decidedAt": "2026-10-10T04:22:16.729Z"
+  }
+}

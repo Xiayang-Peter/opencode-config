@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""ds - DeepSeek application APIs from the shell.
+
+Subcommands: models, search, fetch, ocr, asr, tts.
+
+Auth: $DEEPSEEK_API_KEY, else the deepseek key in
+~/.local/share/opencode/auth.json. The key is never printed.
+"""
+import argparse
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
+AUTH_FILE = pathlib.Path.home() / ".local/share/opencode/auth.json"
+RETRY_CODES = (429, 503, 504)
+BACKOFF = (2, 6, 15)
+ASR_MAX_SECONDS = 115
+ASR_MAX_BYTES = 8 * 1024 * 1024
+
+
+def die(msg, code=1):
+    print("ds: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def warn(msg):
+    print("ds: " + msg, file=sys.stderr)
+
+
+def api_key():
+    key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    if key:
+        return key
+    if AUTH_FILE.exists():
+        try:
+            key = (json.loads(AUTH_FILE.read_text())["deepseek"]["key"] or "").strip()
+        except Exception:
+            key = ""
+        if key:
+            return key
+    die("no API key: set DEEPSEEK_API_KEY or add a deepseek entry to " + str(AUTH_FILE), 2)
+
+
+def error_text(body):
+    try:
+        payload = json.loads(body.decode() or "null")
+    except Exception:
+        return body.decode(errors="replace")[:300] or "(empty body)"
+    if isinstance(payload, dict):
+        err = payload.get("error")
+        if isinstance(err, dict):
+            return str(err.get("message") or err)
+        if err:
+            return str(err)
+        if payload.get("message"):
+            return str(payload["message"])
+    return json.dumps(payload)[:300]
+
+
+def send(url, data, headers, timeout):
+    last = None
+    for attempt in range(len(BACKOFF) + 1):
+        req = urllib.request.Request(url, data=data, headers=headers,
+                                    method="POST" if data is not None else "GET")
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            body = exc.read()
+            if exc.code in RETRY_CODES and attempt < len(BACKOFF):
+                wait = BACKOFF[attempt]
+                warn("HTTP %d, retrying in %ds" % (exc.code, wait))
+                time.sleep(wait)
+                last = "HTTP %d: %s" % (exc.code, error_text(body))
+                continue
+            die("HTTP %d: %s" % (exc.code, error_text(body)), 2)
+        except urllib.error.URLError as exc:
+            if attempt < len(BACKOFF):
+                wait = BACKOFF[attempt]
+                warn("%s, retrying in %ds" % (exc.reason, wait))
+                time.sleep(wait)
+                last = "network error: %s" % (exc.reason,)
+                continue
+            die("network error: %s" % (exc.reason,), 2)
+    die(str(last or "request failed"), 2)
+
+
+def call_json(path, payload=None, timeout=60):
+    headers = {"Authorization": "Bearer " + api_key()}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    resp = send(BASE + path, data, headers, timeout)
+    body = resp.read()
+    try:
+        return json.loads(body.decode() or "null")
+    except json.JSONDecodeError:
+        die("unexpected non-JSON response: " + body.decode(errors="replace")[:300], 2)
+
+
+def call_multipart(path, file_path, fields, timeout=300):
+    src = pathlib.Path(file_path)
+    if not src.exists():
+        die("no such file: " + str(src), 2)
+    boundary = "----ds" + os.urandom(12).hex()
+    head = b"".join(
+        ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n" % (boundary, k, v)).encode()
+        for k, v in fields.items()
+    )
+    head += ("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\n"
+             "Content-Type: application/octet-stream\r\n\r\n" % (boundary, src.name)).encode()
+    tail = ("\r\n--%s--\r\n" % boundary).encode()
+    size = src.stat().st_size
+    if size > 100 * 1024 * 1024:
+        die("file is %d MiB; the service limit is 100 MiB" % (size // 1024 // 1024), 2)
+    body = head + src.read_bytes() + tail
+    headers = {
+        "Authorization": "Bearer " + api_key(),
+        "Content-Type": "multipart/form-data; boundary=" + boundary,
+    }
+    resp = send(BASE + path, body, headers, timeout)
+    raw = resp.read()
+    try:
+        return json.loads(raw.decode() or "null")
+    except json.JSONDecodeError:
+        die("unexpected non-JSON response: " + raw.decode(errors="replace")[:300], 2)
+
+
+def run(cmd):
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:
+        die(cmd[0] + " not found on PATH", 2)
+    if proc.returncode != 0:
+        die("%s failed: %s" % (cmd[0], (proc.stderr or proc.stdout).strip()[:500]), 2)
+    return proc
+
+
+def duration_seconds(path):
+    proc = run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=nw=1:nk=1", str(path)])
+    try:
+        return float((proc.stdout or "0").strip())
+    except ValueError:
+        die("ffprobe could not read the duration of " + str(path), 2)
+
+
+def hhmmss(seconds):
+    total = int(seconds)
+    return "%02d:%02d:%02d" % (total // 3600, (total % 3600) // 60, total % 60)
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_models(args):
+    data = call_json("/models")
+    for model in data.get("data", []):
+        print(model.get("id"))
+
+
+def cmd_search(args):
+    payload = {"query": args.query, "count": args.count, "need_content": args.content}
+    if args.ori:
+        payload["ori_question"] = args.ori
+    if args.localization:
+        payload["localization"] = args.localization
+    data = call_json("/v1/tools/search", payload)
+    results = data.get("results", [])
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return
+    if not results:
+        warn("no results")
+        return
+    for i, item in enumerate(results, 1):
+        meta = ", ".join(str(x) for x in (item.get("site_name"), (item.get("date") or "")[:10]) if x)
+        print("%d. [%.1f] %s%s" % (i, item.get("rerank_score", 0), item.get("title"),
+                                   ("  (" + meta + ")") if meta else ""))
+        print("   " + item.get("url", ""))
+        print("   " + (item.get("snippet") if args.snippet else item.get("summary", "")).replace("\n", " "))
+        if args.content and item.get("content"):
+            print("   ---")
+            for line in item["content"].splitlines():
+                print("   " + line)
+        print()
+
+
+def cmd_fetch(args):
+    data = call_json("/v1/tools/fetch", {"url": args.url}, timeout=120)
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return
+    content = data.get("content") or ""
+    if args.out:
+        pathlib.Path(args.out).write_text(content, encoding="utf-8")
+        warn("wrote %d chars to %s" % (len(content), args.out))
+        return
+    if data.get("title"):
+        print("# " + str(data["title"]).strip())
+        print()
+    print(content)
+
+
+BAR = "[|｜]"  # the service emits both ASCII and full-width vertical bars
+BOX_RE = re.compile(r"<" + BAR + r"box" + BAR + r">\[\[[^\]]*\]\]<" + BAR + r"/box" + BAR + r">")
+MARK_RE = re.compile(r"<" + BAR + r"/?(?:ref|box)" + BAR + r">")
+
+
+def clean_ocr(text):
+    text = BOX_RE.sub("", text)
+    text = MARK_RE.sub("", text)
+    return re.sub(r"[ \t]+$", "", text, flags=re.MULTILINE)
+
+
+def cmd_ocr(args):
+    fields = {"purpose": "rich_layout_recognition" if args.rich else "text_recognition"}
+    data = call_multipart("/v1/tools/ocr", args.file, fields)
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return
+    pages = data.get("pages", []) or []
+    out = []
+    for page in pages:
+        text = page.get("text", "") if args.raw else clean_ocr(page.get("text", ""))
+        if page.get("finish_reason") == "length":
+            warn("page %s hit the output limit; its text is truncated" % (page.get("index", 0) + 1))
+        if len(pages) > 1:
+            out.append("--- page %d ---" % (page.get("index", 0) + 1))
+        out.append(text.strip())
+        out.append("")
+    body = "\n".join(out).rstrip() + "\n"
+    if args.out:
+        pathlib.Path(args.out).write_text(body, encoding="utf-8")
+        warn("wrote %d chars to %s" % (len(body), args.out))
+        return
+    sys.stdout.write(body)
+
+
+def cmd_asr(args):
+    src = pathlib.Path(args.file)
+    if not src.exists():
+        die("no such file: " + str(src), 2)
+    chunk_seconds = max(5, min(args.chunk, ASR_MAX_SECONDS))
+    tmp = tempfile.mkdtemp(prefix="ds-asr-")
+    work = pathlib.Path(tmp)
+    try:
+        wav = work / "audio.wav"
+        run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn",
+             "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
+        total = duration_seconds(wav)
+        pieces = []
+        if total <= chunk_seconds and wav.stat().st_size <= ASR_MAX_BYTES:
+            pieces = [(0.0, wav)]
+        else:
+            run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-f", "segment",
+                 "-segment_time", str(chunk_seconds), "-reset_timestamps", "1",
+                 "-c", "copy", str(work / "part_%04d.wav")])
+            parts = sorted(work.glob("part_*.wav"))
+            if not parts:
+                die("ffmpeg produced no chunks", 2)
+            pieces = [(i * chunk_seconds, part) for i, part in enumerate(parts)]
+
+        warn("%s -> %.1fs audio, %d chunk(s) of <=%ds" %
+             (src.name, total, len(pieces), chunk_seconds))
+        segments = []
+        raw = []
+        for i, (offset, part) in enumerate(pieces, 1):
+            warn("[%d/%d] %s" % (i, len(pieces), hhmmss(offset)))
+            data = call_multipart("/v1/tools/asr", part, {})
+            raw.append(data)
+            segments.append((offset, (data.get("text") or "").strip()))
+
+        if args.json:
+            print(json.dumps(raw, ensure_ascii=False, indent=2))
+            return
+        lines = ["# source: " + str(src), "# duration: " + hhmmss(total), ""]
+        if args.plain:
+            lines = [seg[1] for seg in segments if seg[1]]
+        else:
+            for offset, text in segments:
+                if text:
+                    lines.append("[%s] %s" % (hhmmss(offset), text))
+        body = "\n".join(lines).rstrip() + "\n"
+        if args.out:
+            pathlib.Path(args.out).write_text(body, encoding="utf-8")
+            warn("wrote %d chars to %s" % (len(body), args.out))
+            return
+        sys.stdout.write(body)
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def cmd_tts(args):
+    text = args.text
+    if args.file:
+        text = pathlib.Path(args.file).read_text(encoding="utf-8")
+    text = (text or "").strip()
+    if not text:
+        die("no text to read", 2)
+    if len(text) > 10000:
+        die("text is %d characters; the limit is 10,000" % len(text), 2)
+    payload = {
+        "text": text,
+        "voice_id": args.voice,
+        "format": args.format,
+        "filter_markdown": not args.keep_markdown,
+    }
+    headers = {"Authorization": "Bearer " + api_key(), "Content-Type": "application/json"}
+    resp = send(BASE + "/v1/tools/tts", json.dumps(payload).encode(), headers, 300)
+    written = 0
+    with open(args.out, "wb") as fh:
+        while True:
+            block = resp.read(65536)
+            if not block:
+                break
+            fh.write(block)
+            written += len(block)
+    if written == 0:
+        die("no audio returned", 2)
+    warn("wrote %d bytes to %s" % (written, args.out))
+
+
+# ---------------------------------------------------------------- parser
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="ds", description="DeepSeek application APIs: search, fetch, ocr, asr, tts.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("models", help="list available models").set_defaults(func=cmd_models)
+
+    p = sub.add_parser("search", help="web search")
+    p.add_argument("query")
+    p.add_argument("--count", type=int, default=10, help="1-50, default 10")
+    p.add_argument("--content", action="store_true", help="include full page content")
+    p.add_argument("--snippet", action="store_true", help="print the short snippet instead of the summary")
+    p.add_argument("--ori", help="original user question, improves query understanding")
+    p.add_argument("--localization", help="IP address used to localize results")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("fetch", help="fetch one page as Markdown")
+    p.add_argument("url")
+    p.add_argument("--out", help="write the Markdown to this file")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_fetch)
+
+    p = sub.add_parser("ocr", help="recognize text in a PDF/Office file/image")
+    p.add_argument("file")
+    p.add_argument("--rich", action="store_true", help="rich_layout_recognition instead of text_recognition")
+    p.add_argument("--raw", action="store_true", help="keep <|ref|>/<|box|> markers and coordinates")
+    p.add_argument("--out", help="write the text to this file")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_ocr)
+
+    p = sub.add_parser("asr", help="transcribe audio or video")
+    p.add_argument("file")
+    p.add_argument("--chunk", type=int, default=ASR_MAX_SECONDS,
+                   help="seconds per request, max %d (default %d)" % (ASR_MAX_SECONDS, ASR_MAX_SECONDS))
+    p.add_argument("--plain", action="store_true", help="transcript only, no timestamps")
+    p.add_argument("--out", help="write the transcript to this file")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_asr)
+
+    p = sub.add_parser("tts", help="text to speech")
+    p.add_argument("text", nargs="?", default="")
+    p.add_argument("-f", "--file", help="read the text from this file instead")
+    p.add_argument("-o", "--out", required=True, help="output audio file")
+    p.add_argument("--voice", default="stella", choices=["stella", "tide"])
+    p.add_argument("--format", default="wav", choices=["wav", "pcm"])
+    p.add_argument("--keep-markdown", action="store_true", help="do not strip Markdown before reading")
+    p.set_defaults(func=cmd_tts)
+
+    args = parser.parse_args()
+    try:
+        args.func(args)
+    except KeyboardInterrupt:
+        sys.exit(130)
+
+
+if __name__ == "__main__":
+    main()

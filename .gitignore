@@ -1,10 +1,19 @@
-# Whitelist: this repo may only ever contain the memory system.
-*
-!.gitignore
-!AGENTS.md
-!bin/
-!bin/mem
-!memory/
-!memory/**
-!journal/
-!journal/**
+# Secrets - never commit
+.env
+.secrets/
+service.json
+
+# Local machine state / generated
+.mem.lock
+oh-my-openagent/
+node_modules/
+
+# Large archives and config backups
+*.zip
+opencode.jsonc.backup-*
+OLD/
+
+# OS / editor / Python cruft
+.DS_Store
+__pycache__/
+*.pyc
